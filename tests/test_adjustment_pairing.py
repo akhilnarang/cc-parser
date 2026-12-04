@@ -322,15 +322,18 @@ class TestScoring:
         assert any("person_conflict" in r for r in reasons)
 
     def test_malformed_amount_returns_safe_default(self):
-        """A garbage amount falls back to the safe zero delta, not an exception."""
-        debit = Transaction(
+        """A garbage amount falls back to the safe zero delta, not an exception.
+
+        The model rejects such an amount, so build the rows without validation.
+        """
+        debit = Transaction.model_construct(
             date="01/01/2024",
             narration="SWIGGY",
             amount="not-a-number",
             transaction_type="debit",
             transaction_id="txn_001",
         )
-        credit = Transaction(
+        credit = Transaction.model_construct(
             date="02/01/2024",
             narration="REFUND SWIGGY",
             amount="also-garbage",

@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+# A consumer reads a date as DD/MM/YYYY. An empty string is an unknown date.
+TransactionDate = Annotated[str, StringConstraints(pattern=r"^(?:\d{2}/\d{2}/\d{4})?$")]
+# SBI prints NO PAYMENT REQUIRED in place of the due date on a zero-due bill.
+DueDate = Annotated[
+    str, StringConstraints(pattern=r"^(?:\d{2}/\d{2}/\d{4}|NO PAYMENT REQUIRED)$")
+]
+# A consumer removes the commas and reads the rest as a decimal number.
+AmountString = Annotated[str, StringConstraints(pattern=r"^[-+]?\d[\d,]*\.\d{2}$")]
 
 
 class Transaction(BaseModel):
     """A single credit card transaction (debit or credit side)."""
 
-    date: str
+    date: TransactionDate
     time: str | None = None
     narration: str
     reward_points: str | None = None
-    amount: str
+    amount: AmountString
     card_number: str | None = None
     person: str | None = None
     transaction_type: Literal["debit", "credit"] = "debit"
@@ -116,8 +125,8 @@ class ParsedStatement(BaseModel):
     bank: str
     name: str | None = None
     card_number: str | None = None
-    due_date: str | None = None
-    statement_total_amount_due: str | None = None
+    due_date: DueDate | None = None
+    statement_total_amount_due: AmountString | None = None
     card_summaries: list[CardSummary]
     overall_total: str
     person_groups: list[PersonGroup]

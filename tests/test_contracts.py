@@ -4,11 +4,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from cc_parser.cli import BankOption
 from cc_parser.extractor import extract_raw_pdf
 from cc_parser.parsers.equitas import _extract_total_due_and_date
 from cc_parser.parsers.factory import detect_bank, get_parser, list_bank_choices
-from cc_parser.parsers.models import ParsedStatement
+from cc_parser.parsers.models import ParsedStatement, Transaction
 from cc_parser.parsers.registry import PARSER_REGISTRY
 from cc_parser.parsers.summary.totals import (
     extract_due_date,
@@ -173,6 +175,32 @@ class DueDateContractTests(unittest.TestCase):
         ]
 
         self.assertEqual(parser._extract_due_date(full_text, pages), "23/05/2026")
+
+
+class OutputFormatContractTests(unittest.TestCase):
+    """Verify the models reject a date or amount the consumer cannot read."""
+
+    def test_transaction_date_must_be_day_first(self) -> None:
+        Transaction(date="05/04/2026", narration="SAMPLE", amount="1.00")
+        with self.assertRaises(ValidationError):
+            Transaction(date="2026-04-05", narration="SAMPLE", amount="1.00")
+
+    def test_transaction_amount_must_be_a_comma_grouped_decimal(self) -> None:
+        Transaction(date="05/04/2026", narration="SAMPLE", amount="1,234.56")
+        with self.assertRaises(ValidationError):
+            Transaction(date="05/04/2026", narration="SAMPLE", amount="₹1,234.56")
+
+    def test_due_date_allows_the_sbi_no_payment_text(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        base = get_parser("generic", raw_data).parse(raw_data).model_dump()
+
+        statement = ParsedStatement.model_validate(
+            {**base, "due_date": "NO PAYMENT REQUIRED"}
+        )
+
+        self.assertEqual(statement.due_date, "NO PAYMENT REQUIRED")
+        with self.assertRaises(ValidationError):
+            ParsedStatement.model_validate({**base, "due_date": "2026-04-05"})
 
 
 class SurfaceAreaTests(unittest.TestCase):
