@@ -413,12 +413,15 @@ def _extract_indusind_transactions(
                         amount_idx = i - 1
                         amount_marker = tokens[i].upper()
                         break
-                elif tokens[i].upper().endswith(("CR", "DR")) and len(tokens[i]) > 2:
+                elif (
+                    tokens[i].upper().endswith(("CR", "DR"))
+                    and len(tokens[i]) > 2
+                    and parse_amount_token(tokens[i][:-2]) is not None
+                ):
                     # Marker merged into the amount ("161.00DR").
-                    if parse_amount_token(tokens[i][:-2]) is not None:
-                        amount_idx = i
-                        amount_marker = tokens[i].upper()[-2:]
-                        break
+                    amount_idx = i
+                    amount_marker = tokens[i].upper()[-2:]
+                    break
 
             # The marker paired with the amount sets the direction. A sidebar
             # label can bleed onto the row after it, for example "Total
