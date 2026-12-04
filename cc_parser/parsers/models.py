@@ -66,7 +66,13 @@ class StatementSummary(BaseModel):
 
 
 class Reconciliation(BaseModel):
-    """Reconciliation metrics across statement/header/parsed totals."""
+    """Reconciliation metrics across statement/header/parsed totals.
+
+    ``reconciled`` is the correctness signal for consumers. It is ``None``
+    when the total due or the previous dues was not read, because the smart
+    delta then counts the missing value as zero. It is ``True`` when both
+    were read and ``smart_delta`` is zero. It is ``False`` otherwise.
+    """
 
     statement_total_amount_due: str | None = None
     parsed_debit_total: str
@@ -87,6 +93,7 @@ class Reconciliation(BaseModel):
     delta_statement_vs_parsed_net: str
     delta_statement_vs_header_estimate: str
     summary_amount_candidates: list[str] = Field(default_factory=list)
+    reconciled: bool | None = None
 
 
 class PersonGroup(BaseModel):

@@ -78,6 +78,7 @@ Fields:
 - `header_purchases_debit`, `header_finance_charges`, `header_payments_credits_received`, `header_computed_due_estimate`: raw summary fields.
 - `delta_statement_vs_parsed_debit`, `delta_statement_vs_parsed_net`, `delta_statement_vs_header_estimate`: legacy deltas.
 - `summary_amount_candidates` (`array`): raw amounts found in summary area.
+- `reconciled` (`boolean | null`): the correctness signal for consumers. `null` when the total due or the previous balance was not read, because `smart_delta` then counts the missing value as zero. `true` when both were read and `smart_delta` is zero. `false` otherwise.
 
 ## Verbosity Modes
 

@@ -190,6 +190,18 @@ def test_emi_detail_is_retained_and_transfer_credit_reconciles():
     assert reconciliation.smart_credit_total == "0.00"
     assert reconciliation.smart_expected_total == "300.00"
     assert reconciliation.smart_delta == "0.00"
+    assert reconciliation.reconciled is None
+
+    read_dues = StatementSummary(previous_statement_dues="0.00")
+    for total_due, expected in (("300.00", True), (None, None)):
+        checked = build_reconciliation(
+            total_due,
+            debits,
+            credits,
+            read_dues,
+            smart_credit_transactions=payable_credits,
+        )
+        assert checked.reconciled is expected
 
 
 def test_multi_card_reward_points_are_not_fabricated():

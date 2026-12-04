@@ -37,7 +37,8 @@ def build_reconciliation(
             can be excluded from smart due math.
 
     Returns:
-        Reconciliation totals and diagnostic deltas.
+        Reconciliation totals, diagnostic deltas and the ``reconciled`` flag.
+        The flag is None when the total due or the previous dues was not read.
     """
     debit_total = sum_amounts(debit_transactions)
     credit_total = sum_amounts(credit_transactions)
@@ -60,6 +61,11 @@ def build_reconciliation(
 
     smart_expected = prev_dues + debit_total + finance - smart_credit_total
     smart_delta = statement_due - smart_expected
+    reconciled = (
+        smart_delta == 0
+        if statement_total_amount_due and summary_fields.previous_statement_dues
+        else None
+    )
 
     prev_balance_cleared_date: str | None = None
     excess_after_clearing: str | None = None
@@ -103,6 +109,7 @@ def build_reconciliation(
             statement_due - header_computed_due
         ),
         summary_amount_candidates=summary_fields.summary_amount_candidates,
+        reconciled=reconciled,
     )
 
 

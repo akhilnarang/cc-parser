@@ -352,6 +352,7 @@ class ParserContractSmokeTests(unittest.TestCase):
             result.reconciliation.header_payments_credits_received, "500.00"
         )
         self.assertEqual(result.reconciliation.header_purchases_debit, "11,845.67")
+        self.assertIs(result.reconciliation.reconciled, False)
         self.assertEqual(len(result.transactions), 2)
         self.assertEqual(len(result.payments_refunds), 2)
         self.assertEqual(result.transactions[0].reward_points, "25")
