@@ -47,6 +47,7 @@ from cc_parser.parsers.tokens import (
     normalize_amount,
     normalize_token,
     parse_amount_token,
+    parse_date,
     parse_date_token,
     sum_amounts,
     sum_points,
@@ -60,11 +61,33 @@ _MEMBER_HEADER_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A UPI spend narration starts with the rail: "UPI-SAMPLE STORE".
+_UPI_PREFIX_RE = re.compile(r"^UPI-", re.IGNORECASE)
+# A card spend narration ends with the ISO numeric country code: "SAMPLESTORE 356".
+_COUNTRY_CODE_SUFFIX_RE = re.compile(r"\s+356$")
+
 # BOB amount-with-suffix regex: "50,000.00 CR", "2,018.00DR", "₹ 1,000.00 DR"
 _AMOUNT_CRDR_RE = re.compile(
     r"^[₹`]?\s*([\d,]+\.\d{2})\s*(CR|DR)\s*$",
     re.IGNORECASE,
 )
+
+# A date cell that uses dashes or dots in place of slashes.
+_SEPARATED_DATE_RE = re.compile(r"\d{1,2}[-.]\d{1,2}[-.]\d{4}")
+
+
+def _parse_separated_date(value: str) -> str | None:
+    """Normalize a dashed or dotted date cell to ``DD/MM/YYYY``.
+
+    Args:
+        value: One date cell line.
+
+    Returns:
+        The date as ``DD/MM/YYYY``, or None when the cell is not a date.
+    """
+    if not _SEPARATED_DATE_RE.fullmatch(value.strip()):
+        return None
+    return parse_date(value.strip())
 
 
 def _extract_bob_name(full_text: str) -> str | None:
@@ -243,6 +266,22 @@ def _find_all_bob_transaction_tables(
     return results
 
 
+def _bob_counterparty(narration: str) -> str | None:
+    """Return the payee name from a BOB narration.
+
+    The narration keeps the rail prefix and the country code. These are not
+    part of the payee name, so this removes them.
+
+    Args:
+        narration: The cleaned narration of one transaction.
+
+    Returns:
+        The payee name, or None when nothing remains.
+    """
+    name = _COUNTRY_CODE_SUFFIX_RE.sub("", _UPI_PREFIX_RE.sub("", narration)).strip()
+    return name or None
+
+
 def _split_nonempty(cell: str | None) -> list[str]:
     """Split a newline-packed table cell into non-empty stripped lines."""
     if not cell:
@@ -315,8 +354,7 @@ def _extract_bob_transactions(
             dates_raw = _split_nonempty(row[0] if len(row) > 0 else None)
             dates: list[str] = []
             for d in dates_raw:
-                parsed = parse_date_token(d)
-                dates.append(parsed or d)
+                dates.append(parse_date_token(d) or _parse_separated_date(d) or "")
             while len(dates) < txn_count:
                 dates.append("")
             dates = dates[:txn_count]
@@ -367,6 +405,7 @@ def _extract_bob_transactions(
                 narration = clean_space(narration) if narration else ""
                 is_credit = suffix == "CR"
                 reward_points = reward_map.get(i)
+                counterparty = _bob_counterparty(narration) if narration else None
 
                 if not narration:
                     debug["rejected_rows"].append(
@@ -389,6 +428,7 @@ def _extract_bob_transactions(
                         person=current_member,
                         transaction_type="credit" if is_credit else "debit",
                         credit_reasons="bob_cr_suffix" if is_credit else None,
+                        counterparty=counterparty,
                     )
                 )
 

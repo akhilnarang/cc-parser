@@ -45,6 +45,7 @@ from cc_parser.parsers.tokens import (
     SEPARATOR_TOKENS,
     clean_space,
     format_amount,
+    negate_amount,
     normalize_amount,
     normalize_token,
     parse_amount,
@@ -315,7 +316,7 @@ def _extract_axis_total_amount_due(
                             is_credit = True
                     result = normalize_amount(amt)
                     if is_credit:
-                        result = f"-{result}"
+                        result = negate_amount(result)
                     return result
 
     # Text-level fallback: "Total Payment Due" near amount

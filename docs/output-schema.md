@@ -8,8 +8,8 @@ This document describes the normalized parser output.
 - `bank` (`string`): parser profile (`hdfc`, `icici`, `sbi`, `idfc`, `indusind`, `hsbc`, `axis`, `jupiter`, `slice`, `ssfb`, `bob`, `yesbank`, or `generic`).
 - `name` (`string | null`): primary cardholder name.
 - `card_number` (`string | null`): primary masked card number.
-- `due_date` (`string | null`): detected due date.
-- `statement_total_amount_due` (`string | null`): statement-level due amount.
+- `due_date` (`string | null`): detected due date as `DD/MM/YYYY`. SBI gives `NO PAYMENT REQUIRED` on a zero-due bill.
+- `statement_total_amount_due` (`string | null`): statement-level due amount, such as `25,000.00` or `-12.50`.
 - `transactions` (`array`): debit-side transactions.
 - `payments_refunds` (`array`): credit-side transactions.
 - `payments_refunds_total` (`string`): sum of credit-side transactions.
@@ -28,13 +28,15 @@ This document describes the normalized parser output.
 
 ## Transaction Object
 
+The models reject a date or an amount in another format.
+
 Each row in `transactions` and `payments_refunds` includes:
 
-- `date` (`string`)
+- `date` (`string`): `DD/MM/YYYY`, or empty when the parser cannot find the date
 - `time` (`string | null`)
 - `narration` (`string`)
 - `reward_points` (`string | null`)
-- `amount` (`string`)
+- `amount` (`string`): comma-grouped with two decimals, such as `25,000.00`
 - `card_number` (`string | null`)
 - `person` (`string | null`)
 - `transaction_type` (`"debit" | "credit"`)

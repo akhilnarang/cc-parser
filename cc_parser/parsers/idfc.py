@@ -41,6 +41,7 @@ from cc_parser.parsers.tokens import (
     SEPARATOR_TOKENS,
     clean_space,
     format_amount,
+    negate_amount,
     normalize_amount,
     normalize_token,
     parse_amount_token,
@@ -275,7 +276,7 @@ def _extract_idfc_total_amount_due(
                                 best_amt = amt
                     if best_amt:
                         result = normalize_amount(best_amt)
-                        return "-" + result if is_credit else result
+                        return negate_amount(result) if is_credit else result
 
             # Header row with "Total Amount Due" but not "Minimum" (e.g. Wealth)
             if (
@@ -292,7 +293,7 @@ def _extract_idfc_total_amount_due(
                     amt = parse_amount_token(stripped)
                     if amt:
                         result = normalize_amount(amt)
-                        return "-" + result if is_credit else result
+                        return negate_amount(result) if is_credit else result
 
     # Fallback: "Total Amount Due = rXXX" inline equation
     match = re.search(

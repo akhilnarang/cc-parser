@@ -133,6 +133,18 @@ def parse_multi_token_date(
     return (parsed, 3) if parsed else (None, 0)
 
 
+def negate_amount(amount: str) -> str:
+    """Return a credit amount with one leading minus sign.
+
+    Args:
+        amount: An amount that can already have a sign.
+
+    Returns:
+        The amount without its sign, prefixed with ``-``.
+    """
+    return f"-{amount.lstrip('+-')}"
+
+
 def normalize_date_long(raw: str) -> str:
     """Convert long-form statement dates to ``DD/MM/YYYY`` when possible."""
     return parse_date(raw) or raw
@@ -207,6 +219,7 @@ __all__ = [
     "DateParseHints",
     "clean_space",
     "format_amount",
+    "negate_amount",
     "normalize_amount",
     "normalize_date_long",
     "normalize_token",

@@ -4,12 +4,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from cc_parser.cli import BankOption
 from cc_parser.extractor import extract_raw_pdf
+from cc_parser.parsers.bob import _extract_bob_transactions
 from cc_parser.parsers.equitas import _extract_total_due_and_date
 from cc_parser.parsers.factory import detect_bank, get_parser, list_bank_choices
-from cc_parser.parsers.models import ParsedStatement
+from cc_parser.parsers.indusind import _extract_indusind_total_amount_due
+from cc_parser.parsers.models import ParsedStatement, Transaction
 from cc_parser.parsers.registry import PARSER_REGISTRY
+from cc_parser.parsers.sbi import _extract_sbi_due_date
 from cc_parser.parsers.summary.totals import (
     extract_due_date,
     extract_due_date_from_pages,
@@ -175,6 +180,81 @@ class DueDateContractTests(unittest.TestCase):
         self.assertEqual(parser._extract_due_date(full_text, pages), "23/05/2026")
 
 
+class OutputFormatContractTests(unittest.TestCase):
+    """Verify the models reject a date or amount the consumer cannot read."""
+
+    def test_transaction_date_must_be_day_first(self) -> None:
+        Transaction(date="05/04/2026", narration="SAMPLE", amount="1.00")
+        Transaction(date="", narration="SAMPLE", amount="1.00")
+        for bad in ("2026-04-05", "04/25/2026"):
+            with self.subTest(date=bad), self.assertRaises(ValidationError):
+                Transaction(date=bad, narration="SAMPLE", amount="1.00")
+
+    def test_transaction_amount_must_be_a_comma_grouped_decimal(self) -> None:
+        Transaction(date="05/04/2026", narration="SAMPLE", amount="1,234.56")
+        with self.assertRaises(ValidationError):
+            Transaction(date="05/04/2026", narration="SAMPLE", amount="₹1,234.56")
+
+    def test_due_date_allows_the_sbi_no_payment_text(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        base = get_parser("generic", raw_data).parse(raw_data).model_dump()
+
+        statement = ParsedStatement.model_validate(
+            {**base, "due_date": "NO PAYMENT REQUIRED"}
+        )
+
+        self.assertEqual(statement.due_date, "NO PAYMENT REQUIRED")
+        with self.assertRaises(ValidationError):
+            ParsedStatement.model_validate({**base, "due_date": "2026-04-05"})
+
+    def test_total_amount_due_must_be_a_signed_decimal(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        base = get_parser("generic", raw_data).parse(raw_data).model_dump()
+
+        ParsedStatement.model_validate({**base, "statement_total_amount_due": "-12.50"})
+        with self.assertRaises(ValidationError):
+            ParsedStatement.model_validate(
+                {**base, "statement_total_amount_due": "100"}
+            )
+
+    def test_sbi_due_date_skips_text_that_is_not_a_date(self) -> None:
+        self.assertIsNone(_extract_sbi_due_date("Payment Due Date: 15 days 2026", []))
+
+    def test_signed_credit_total_due_gets_one_minus_sign(self) -> None:
+        words = [
+            {"text": text, "doctop": 10, "x0": x}
+            for text, x in (
+                ("Total", 10),
+                ("Amount", 50),
+                ("Due", 100),
+                ("-100.00", 150),
+                ("CR", 200),
+            )
+        ]
+
+        self.assertEqual(
+            _extract_indusind_total_amount_due("", [{"words": words}]), "-100.00"
+        )
+
+    def test_bob_date_cell_is_normalized_or_left_empty(self) -> None:
+        table = [
+            ["TRANSACTION DATE", "", "DETAILS", "", "", "", "AMOUNT"],
+            [
+                "01-04-2026\nDate",
+                "",
+                "SHOP ONE\nSHOP TWO",
+                "",
+                "",
+                "",
+                "100.00 DR\n200.00 DR",
+            ],
+        ]
+
+        transactions, _ = _extract_bob_transactions([{"tables": [table], "words": []}])
+
+        self.assertEqual([t.date for t in transactions], ["01/04/2026", ""])
+
+
 class SurfaceAreaTests(unittest.TestCase):
     """Verify CLI/parser exposure stays aligned."""
 
@@ -220,6 +300,19 @@ class SurfaceAreaTests(unittest.TestCase):
         raw_data = {"file": "test.pdf", "pages": []}
         parser = get_parser("equitas", raw_data)
         self.assertEqual(parser.bank, "equitas")
+
+    def test_explicit_bank_is_not_case_sensitive(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        self.assertEqual(get_parser("Axis", raw_data).bank, "axis")
+
+    def test_auto_choice_is_not_case_sensitive(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        self.assertEqual(get_parser("AUTO", raw_data).bank, "generic")
+
+    def test_unknown_explicit_bank_raises(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        with self.assertRaisesRegex(ValueError, "Unsupported bank"):
+            get_parser("kotak", raw_data)
 
     def test_factory_detects_and_returns_slice_parser(self) -> None:
         raw_data = {"file": "statement.pdf", "pages": [{"text": "SLICE statement"}]}
