@@ -140,20 +140,20 @@ def test_parse_pdf_file_is_basename_only():
 
 
 def _cli_extract_available() -> bool:
-    """Check if the CLI extractor (fitz) is importable."""
+    """Check if the CLI extractor (pymupdf) is importable."""
     try:
-        import fitz  # noqa: F401
+        import pymupdf  # noqa: F401
 
         return True
     except ImportError:
         return False
 
 
-@pytest.mark.skipif(not _cli_extract_available(), reason="fitz not available")
+@pytest.mark.skipif(not _cli_extract_available(), reason="pymupdf not available")
 def test_browser_vs_cli_parity():
     """Browser parse_pdf and CLI path produce identical ParsedStatement.
 
-    This test only runs when fitz (PyMuPDF) is available, i.e. in the
+    This test only runs when PyMuPDF is available, i.e. in the
     full CLI environment, not in Pyodide.
     """
     from cc_parser.browser import parse_pdf as browser_parse
