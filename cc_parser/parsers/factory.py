@@ -171,13 +171,24 @@ def detect_bank(raw_data: dict[str, Any]) -> str:
 def get_parser(choice: BankChoice, raw_data: dict[str, Any]) -> StatementParser:
     """Return parser instance for explicit or auto-detected bank choice.
 
+    The choice is not case sensitive. Only `auto` can fall back to the
+    generic parser.
+
     Args:
         choice: User-selected parser profile (`auto` or explicit bank).
         raw_data: Raw extraction payload used for auto-detection.
 
     Returns:
         Parser implementation instance for the selected bank.
+
+    Raises:
+        ValueError: If the explicit bank has no registered parser.
     """
-    effective = detect_bank(raw_data) if choice == "auto" else choice
-    parser_cls = PARSER_REGISTRY.get(effective, PARSER_REGISTRY["generic"])
+    normalized = choice.lower()
+    if normalized == "auto":
+        return PARSER_REGISTRY[detect_bank(raw_data)]()
+    try:
+        parser_cls = PARSER_REGISTRY[normalized]
+    except KeyError as error:
+        raise ValueError(f"Unsupported bank: {choice!r}") from error
     return parser_cls()

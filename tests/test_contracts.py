@@ -221,6 +221,15 @@ class SurfaceAreaTests(unittest.TestCase):
         parser = get_parser("equitas", raw_data)
         self.assertEqual(parser.bank, "equitas")
 
+    def test_explicit_bank_is_not_case_sensitive(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        self.assertEqual(get_parser("Axis", raw_data).bank, "axis")
+
+    def test_unknown_explicit_bank_raises(self) -> None:
+        raw_data = {"file": "test.pdf", "pages": []}
+        with self.assertRaisesRegex(ValueError, "Unsupported bank"):
+            get_parser("kotak", raw_data)
+
     def test_factory_detects_and_returns_slice_parser(self) -> None:
         raw_data = {"file": "statement.pdf", "pages": [{"text": "SLICE statement"}]}
 
