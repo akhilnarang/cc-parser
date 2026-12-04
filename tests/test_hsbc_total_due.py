@@ -193,7 +193,12 @@ def test_emi_detail_is_retained_and_transfer_credit_reconciles():
     assert reconciliation.reconciled is None
 
     read_dues = StatementSummary(previous_statement_dues="0.00")
-    for total_due, expected in (("300.00", True), (None, None)):
+    for total_due, expected in (
+        ("300.00", True),
+        ("300.40", True),
+        ("301.00", False),
+        (None, None),
+    ):
         checked = build_reconciliation(
             total_due,
             debits,

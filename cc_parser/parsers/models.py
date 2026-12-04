@@ -71,7 +71,8 @@ class Reconciliation(BaseModel):
     ``reconciled`` is the correctness signal for consumers. It is ``None``
     when the total due or the previous dues was not read, because the smart
     delta then counts the missing value as zero. It is ``True`` when both
-    were read and ``smart_delta`` is zero. It is ``False`` otherwise.
+    were read and ``smart_delta`` is under 1.00 either way, because banks
+    round the total due. It is ``False`` otherwise.
     """
 
     statement_total_amount_due: str | None = None

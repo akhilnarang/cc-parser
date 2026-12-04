@@ -10,6 +10,8 @@ from cc_parser.parsers.tokens import (
     sum_amounts,
 )
 
+RECONCILED_TOLERANCE = Decimal("1.00")
+
 
 def _to_decimal(amount: str | None) -> Decimal:
     if not amount:
@@ -62,7 +64,7 @@ def build_reconciliation(
     smart_expected = prev_dues + debit_total + finance - smart_credit_total
     smart_delta = statement_due - smart_expected
     reconciled = (
-        smart_delta == 0
+        abs(smart_delta) < RECONCILED_TOLERANCE
         if statement_total_amount_due and summary_fields.previous_statement_dues
         else None
     )
