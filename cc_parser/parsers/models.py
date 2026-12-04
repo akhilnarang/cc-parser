@@ -20,6 +20,7 @@ class Transaction(BaseModel):
     transaction_type: Literal["debit", "credit"] = "debit"
     credit_reasons: str | None = None
     transaction_id: str = ""
+    counterparty: str | None = None
 
 
 class AdjustmentPair(BaseModel):

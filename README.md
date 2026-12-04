@@ -18,7 +18,7 @@ Default output extracts:
 - masked card number
 - due date
 - statement total amount due
-- debit transactions (`date`, `time`, `narration`, `reward_points`, `amount`, `person`, `card_number`)
+- debit transactions (`date`, `time`, `narration`, `reward_points`, `amount`, `person`, `card_number`, and `counterparty` where the parser sets it)
 - payments/refunds (credit transactions) in a separate list
 - totals by person/card (`transaction_count`, `total_amount`, `reward_points_total`)
 - person groups with totals
@@ -105,5 +105,8 @@ HSBC summary handling:
 - `statement_total_amount_due` comes from the page-1 **Total payment due** cell, not **Net outstanding balance**, which can include principal from future loan instalments.
 - EMI principal/interest detail printed below a posting is retained in its narration. Matching `CR` rows are kept in `payments_refunds` as `emi_installment_transfer`, but excluded transparently from payable reconciliation because they are internal loan-ledger transfers rather than payments/refunds.
 - reward summary values are exposed as cycle earnings and closing balance; when the statement has one card/person, cycle earnings also populate that card/person rollup without fabricating per-transaction points.
+
+BOB counterparty handling:
+- `narration` keeps the raw line. `counterparty` removes the `UPI-` rail prefix and the trailing `356` country code, so it holds only the payee name.
 
 Internal parser layout now splits summary helpers into `cc_parser/parsers/summary/` and refund pairing into `cc_parser/parsers/adjustment_pairing/`. Legacy import paths remain as compatibility shims for downstream code.

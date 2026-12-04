@@ -60,6 +60,11 @@ _MEMBER_HEADER_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A UPI spend narration starts with the rail: "UPI-SAMPLE STORE".
+_UPI_PREFIX_RE = re.compile(r"^UPI-", re.IGNORECASE)
+# A card spend narration ends with the ISO numeric country code: "SAMPLESTORE 356".
+_COUNTRY_CODE_SUFFIX_RE = re.compile(r"\s+356$")
+
 # BOB amount-with-suffix regex: "50,000.00 CR", "2,018.00DR", "₹ 1,000.00 DR"
 _AMOUNT_CRDR_RE = re.compile(
     r"^[₹`]?\s*([\d,]+\.\d{2})\s*(CR|DR)\s*$",
@@ -243,6 +248,22 @@ def _find_all_bob_transaction_tables(
     return results
 
 
+def _bob_counterparty(narration: str) -> str | None:
+    """Return the payee name from a BOB narration.
+
+    The narration keeps the rail prefix and the country code. These are not
+    part of the payee name, so this removes them.
+
+    Args:
+        narration: The cleaned narration of one transaction.
+
+    Returns:
+        The payee name, or None when nothing remains.
+    """
+    name = _COUNTRY_CODE_SUFFIX_RE.sub("", _UPI_PREFIX_RE.sub("", narration)).strip()
+    return name or None
+
+
 def _split_nonempty(cell: str | None) -> list[str]:
     """Split a newline-packed table cell into non-empty stripped lines."""
     if not cell:
@@ -367,6 +388,7 @@ def _extract_bob_transactions(
                 narration = clean_space(narration) if narration else ""
                 is_credit = suffix == "CR"
                 reward_points = reward_map.get(i)
+                counterparty = _bob_counterparty(narration) if narration else None
 
                 if not narration:
                     debug["rejected_rows"].append(
@@ -389,6 +411,7 @@ def _extract_bob_transactions(
                         person=current_member,
                         transaction_type="credit" if is_credit else "debit",
                         credit_reasons="bob_cr_suffix" if is_credit else None,
+                        counterparty=counterparty,
                     )
                 )
 
