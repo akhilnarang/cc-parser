@@ -47,6 +47,7 @@ from cc_parser.parsers.tokens import (
     SEPARATOR_TOKENS,
     clean_space,
     format_amount,
+    negate_amount,
     normalize_amount,
     normalize_token,
     parse_amount,
@@ -356,7 +357,7 @@ def _extract_hsbc_amount_from_tokens(tokens: list[str]) -> str | None:
             token = token[:-2]
         if amount := parse_amount_token(token):
             result = normalize_amount(amount)
-            return f"-{result}" if _has_cr_marker(tokens) else result
+            return negate_amount(result) if _has_cr_marker(tokens) else result
     return None
 
 

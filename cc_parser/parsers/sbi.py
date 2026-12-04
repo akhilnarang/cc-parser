@@ -30,9 +30,9 @@ from cc_parser.parsers.tokens import (
     SEPARATOR_TOKENS,
     clean_space,
     normalize_amount,
-    normalize_date_long,
     normalize_token,
     parse_amount_token,
+    parse_date,
     parse_multi_token_date,
 )
 
@@ -127,8 +127,8 @@ def _extract_sbi_due_date(full_text: str, pages: list[dict[str, Any]]) -> str | 
         full_text,
         flags=re.IGNORECASE,
     )
-    if match:
-        return normalize_date_long(match.group(1))
+    if match and (parsed := parse_date(match.group(1))):
+        return parsed
 
     # Line-level search: value may be on the next visual line
     for page in pages[:2]:
@@ -145,8 +145,8 @@ def _extract_sbi_due_date(full_text: str, pages: list[dict[str, Any]]) -> str | 
             date_match = re.search(
                 r"(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})", " ".join(tokens)
             )
-            if date_match:
-                return normalize_date_long(date_match.group(1))
+            if date_match and (parsed := parse_date(date_match.group(1))):
+                return parsed
 
             # Check the next line
             if i + 1 < len(lines):
@@ -159,8 +159,8 @@ def _extract_sbi_due_date(full_text: str, pages: list[dict[str, Any]]) -> str | 
                 date_match = re.search(
                     r"(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})", next_joined
                 )
-                if date_match:
-                    return normalize_date_long(date_match.group(1))
+                if date_match and (parsed := parse_date(date_match.group(1))):
+                    return parsed
 
     return None
 

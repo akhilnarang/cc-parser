@@ -47,6 +47,7 @@ from cc_parser.parsers.tokens import (
     normalize_amount,
     normalize_token,
     parse_amount_token,
+    parse_date,
     parse_date_token,
     sum_amounts,
     sum_points,
@@ -65,6 +66,23 @@ _AMOUNT_CRDR_RE = re.compile(
     r"^[₹`]?\s*([\d,]+\.\d{2})\s*(CR|DR)\s*$",
     re.IGNORECASE,
 )
+
+# A date cell that uses dashes or dots in place of slashes.
+_SEPARATED_DATE_RE = re.compile(r"\d{1,2}[-.]\d{1,2}[-.]\d{4}")
+
+
+def _parse_separated_date(value: str) -> str | None:
+    """Normalize a dashed or dotted date cell to ``DD/MM/YYYY``.
+
+    Args:
+        value: One date cell line.
+
+    Returns:
+        The date as ``DD/MM/YYYY``, or None when the cell is not a date.
+    """
+    if not _SEPARATED_DATE_RE.fullmatch(value.strip()):
+        return None
+    return parse_date(value.strip())
 
 
 def _extract_bob_name(full_text: str) -> str | None:
@@ -315,8 +333,7 @@ def _extract_bob_transactions(
             dates_raw = _split_nonempty(row[0] if len(row) > 0 else None)
             dates: list[str] = []
             for d in dates_raw:
-                parsed = parse_date_token(d)
-                dates.append(parsed or d)
+                dates.append(parse_date_token(d) or _parse_separated_date(d) or "")
             while len(dates) < txn_count:
                 dates.append("")
             dates = dates[:txn_count]

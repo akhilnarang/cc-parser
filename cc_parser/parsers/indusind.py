@@ -44,6 +44,7 @@ from cc_parser.parsers.tokens import (
     SEPARATOR_TOKENS,
     clean_space,
     format_amount,
+    negate_amount,
     normalize_amount,
     normalize_token,
     parse_amount_token,
@@ -244,7 +245,7 @@ def _extract_indusind_total_amount_due(
             if best_amt:
                 result = normalize_amount(best_amt)
                 if _has_cr_marker([str(w.get("text", "")) for w in line_words]):
-                    result = f"-{result}"
+                    result = negate_amount(result)
                 return result
 
             # Next line
@@ -266,7 +267,7 @@ def _extract_indusind_total_amount_due(
                 if best_amt:
                     result = normalize_amount(best_amt)
                     if _has_cr_marker(next_raw):
-                        result = f"-{result}"
+                        result = negate_amount(result)
                     return result
 
     # Text-level fallback
