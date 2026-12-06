@@ -98,6 +98,19 @@ Stripping may change what a narration says; it may never change whether a
 transaction is emitted. The row as printed decides that, and stripped text is
 used only where it independently passes the same gate.
 
+### Signed Reward Values
+
+By default, a bare number near the amount is read as the row's reward points.
+A merchant name can contain a number ("A 39 NOBLE"), and that rule then cuts
+the narration at the number.
+
+Extraction can require a sign (`signed_rewards`): a reward value is read only
+when a `+` or `-` token precedes it. HDFC turns it on per statement. The newer
+HDFC layout prints a pipe between date and time (`07/11/2026| 01:20`) and
+prints each reward value with a sign on its own line. A row with no reward
+line has no reward points. The older HDFC layout (`15/06/2025 13:45:00`)
+prints unsigned reward values, so it keeps the default rule.
+
 ## Add-on Handling
 
 - Card switches are detected from masked card rows in statement tables.

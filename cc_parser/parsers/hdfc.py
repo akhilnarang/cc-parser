@@ -8,8 +8,17 @@ plus the later "Rewards Program Points Summary" itemized bonus table.
 import re
 from typing import Any
 
+from cc_parser.parsers.extraction import (
+    _extract_transactions_with_debug as _extract_transactions_with_debug_impl,
+)
+from cc_parser.parsers.extraction import group_words_into_lines
 from cc_parser.parsers.generic import GenericParser
-from cc_parser.parsers.models import BonusProgram, ParsedStatement, StatementSummary
+from cc_parser.parsers.models import (
+    BonusProgram,
+    ParsedStatement,
+    StatementSummary,
+    Transaction,
+)
 from cc_parser.parsers.tokens import normalize_amount
 
 # Page 1 has a "Reward Points  Opening Balance  Feature + Bonus Reward  Disbursed  Adjusted/Lapsed"
@@ -20,6 +29,11 @@ _REWARDS_HEADER_RE = re.compile(
     r"Reward Points\s+Opening Balance\s+Feature\s*\+\s*Bonus Reward\s+Disbursed\s+Adjusted/Lapsed",
     re.IGNORECASE,
 )
+# The newer transaction table prints a pipe between the date and the time
+# ("07/11/2026| 01:20", "16/01/2026 | 21:48"). That layout prints each reward
+# value with a sign ("+ 65", "- 85"). The older layout prints
+# "07/11/2025 01:20:00" and an unsigned reward value.
+_SIGNED_REWARDS_ROW_RE = re.compile(r"\b\d{2}/\d{2}/\d{4} ?\| ?\d{2}:\d{2}\b")
 _POINTS_EARNED_RE = re.compile(r"(-?\d[\d,]*)\s+Points Earned", re.IGNORECASE)
 _FOUR_NUMS_RE = re.compile(
     r"^\s*(-?\d[\d,]*)\s+(-?\d[\d,]*)\s+(-?\d[\d,]*)\s+(-?\d[\d,]*)\s*$",
@@ -153,6 +167,23 @@ def _extract_bonus_programs(
     return programs, declared_total
 
 
+def _uses_signed_rewards(pages: list[dict[str, Any]]) -> bool:
+    """Tell if the statement uses the layout with signed reward values.
+
+    Args:
+        pages: Raw per-page extraction payloads.
+
+    Returns:
+        True when a transaction row has a pipe between its date and time.
+    """
+    for page in pages:
+        for line_words in group_words_into_lines(page.get("words") or []):
+            line = " ".join(str(word.get("text", "")).strip() for word in line_words)
+            if _SIGNED_REWARDS_ROW_RE.search(line):
+                return True
+    return False
+
+
 class HdfcParser(GenericParser):
     """Parser entrypoint for HDFC statements."""
 
@@ -164,6 +195,24 @@ class HdfcParser(GenericParser):
     # that carries rows. Both were measured on the HDFC layouts, so the
     # header-anchored removal is enabled for this profile.
     strip_action_lane = True
+
+    def _extract_transactions_with_debug(
+        self, pages: list[dict[str, Any]]
+    ) -> tuple[list[Transaction], dict[str, Any]]:
+        """Extract rows and read rewards by the statement's layout.
+
+        A number in a merchant name ("A 39 NOBLE") is not a reward value. On
+        the signed layout, only a number after a "+" or "-" is a reward value.
+
+        Args:
+            pages: Raw per-page extraction payloads.
+
+        Returns:
+            Tuple of parsed transactions and parser diagnostics.
+        """
+        return _extract_transactions_with_debug_impl(
+            pages, self.strip_action_lane, _uses_signed_rewards(pages)
+        )
 
     def _extract_summary(
         self, full_text: str, pages: list[dict[str, Any]]

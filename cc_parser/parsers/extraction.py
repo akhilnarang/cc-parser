@@ -526,9 +526,17 @@ def classify_credit_transaction(tokens: list[str]) -> tuple[bool, list[str]]:
 
 
 def _extract_reward_points(
-    tokens: list[str], cursor: int, amount_idx: int
+    tokens: list[str], cursor: int, amount_idx: int, signed_rewards: bool = False
 ) -> tuple[str | None, int | None, int]:
     """Extract reward points value and determine narration end boundary.
+
+    Args:
+        tokens: Normalized tokens of the transaction line.
+        cursor: First index that may belong to narration.
+        amount_idx: Index of the amount token.
+        signed_rewards: Accept a bare number as the reward only when a "+" or
+            "-" token precedes it. A number inside the merchant name is then
+            kept in the narration.
 
     Returns:
         Tuple ``(reward_value, reward_idx, narration_end)``.
@@ -546,6 +554,8 @@ def _extract_reward_points(
     if reward_idx is None:
         for i in range(amount_idx - 1, max(cursor - 1, amount_idx - 8), -1):
             candidate = tokens[i]
+            if signed_rewards and tokens[i - 1] not in {"+", "-"}:
+                continue
             if re.fullmatch(r"\d{1,5}", candidate):
                 reward_idx = i
                 reward_value = candidate
@@ -621,6 +631,7 @@ def _build_narration(
 def _extract_transactions_with_debug(
     pages: list[dict[str, Any]],
     strip_action_lane: bool = False,
+    signed_rewards: bool = False,
 ) -> tuple[list[Transaction], dict[str, Any]]:
     """Parse transactions and capture parser diagnostics.
 
@@ -632,6 +643,8 @@ def _extract_transactions_with_debug(
             column header names the description column and that nothing else
             legitimately renders left of it, which holds on templates whose
             word boxes have been examined, so parsers enable it per profile.
+        signed_rewards: Opt in to reading a reward value only when a "+" or
+            "-" sign precedes it. Off by default.
     """
     transactions: list[Transaction] = []
     current_card: str | None = None
@@ -703,7 +716,7 @@ def _extract_transactions_with_debug(
 
             # Extract reward points and narration boundary
             reward_value, _reward_idx, narration_end = _extract_reward_points(
-                tokens, cursor, amount_idx
+                tokens, cursor, amount_idx, signed_rewards
             )
 
             # Drop inline action controls rendered left of the description
