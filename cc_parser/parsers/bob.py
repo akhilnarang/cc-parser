@@ -11,6 +11,8 @@ BOB statements differ from other banks in several ways:
 - Reward points balance from Reward Points Summary "Closing Balance"
 - finance_charges is not separately broken out (None)
 - Detected via "BOBCARD" in statement text
+- A statement from the OneCard app has no such table. Its rows are read
+  from word positions instead (see ``_extract_onecard_transactions``).
 
 The parsing strategy:
 1. Use pdfplumber table data (column 6, amount+CR/DR) as the transaction anchor
@@ -20,6 +22,7 @@ The parsing strategy:
 """
 
 import re
+from datetime import date, timedelta
 from typing import Any, NamedTuple
 
 from cc_parser.parsers.adjustment_pairing import detect_adjustment_pairs
@@ -76,6 +79,26 @@ _AMOUNT_CRDR_RE = re.compile(
 
 # A date cell that uses dashes or dots in place of slashes.
 _SEPARATED_DATE_RE = re.compile(r"\d{1,2}[-.]\d{1,2}[-.]\d{4}")
+
+# The OneCard app layout prints the period in its title:
+# "BOBCARD One Credit Card Statement (01 Jan 2099 - 31 Jan 2099)".
+_ONECARD_PERIOD_RE = re.compile(
+    r"BOBCARD\s+One\s+Credit\s+Card\s+Statement\s*\(\s*"
+    r"(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*[-–]\s*"
+    r"(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s*\)",
+    re.IGNORECASE,
+)
+# A OneCard row prints its fee lines under the merchant name:
+# "Forex Fee = 1.00" and "GST @ 18% = 0.18". A merchant name has no "=".
+_ONECARD_FEE_START = {"FOREX", "GST"}
+# A OneCard category that marks money in.
+_ONECARD_CREDIT_CATEGORY_RE = re.compile(r"REPAYMENT|REFUND|CASHBACK", re.IGNORECASE)
+# The category column starts here. The narration column ends before it.
+_ONECARD_CATEGORY_X = 240.0
+# A row's merchant line and fee lines sit this close to its date line.
+_ONECARD_ROW_REACH = 22.0
+# A summary amount sits up to 4 points above its label.
+_ONECARD_SUMMARY_Y_TOLERANCE = 6.0
 
 
 def _parse_separated_date(value: str) -> str | None:
@@ -438,37 +461,16 @@ def _extract_bob_transactions(
     return all_transactions, debug
 
 
-# The OneCard app layout prints the period in its title:
-# "BOBCARD One Credit Card Statement (01 Jan 2099 - 31 Jan 2099)".
-_ONECARD_PERIOD_RE = re.compile(
-    r"BOBCARD\s+One\s+Credit\s+Card\s+Statement\s*\(\s*"
-    r"\d{1,2}\s+([A-Za-z]{3})\s+(\d{4})\s*[-–]\s*"
-    r"\d{1,2}\s+[A-Za-z]{3}\s+(\d{4})\s*\)",
-    re.IGNORECASE,
-)
-# A OneCard row prints its fee lines under the merchant name:
-# "Forex Fee = 1.00" and "GST @ 18% = 0.18".
-_ONECARD_FEE_START = {"FOREX", "GST"}
-# A OneCard category that marks money in.
-_ONECARD_CREDIT_CATEGORY_RE = re.compile(r"REPAYMENT|REFUND|CASHBACK", re.IGNORECASE)
-# The category column starts here. The narration column ends before it.
-_ONECARD_CATEGORY_X = 240.0
-# A row's merchant line and fee lines sit this close to its date line.
-_ONECARD_ROW_REACH = 22.0
-
-
 class _OnecardPeriod(NamedTuple):
     """The statement period of a OneCard statement.
 
     Attributes:
-        start_month: The month number of the first day.
-        start_year: The year of the first day.
-        end_year: The year of the last day.
+        start: The first day.
+        end: The last day.
     """
 
-    start_month: int
-    start_year: int
-    end_year: int
+    start: date
+    end: date
 
 
 class _OnecardColumns(NamedTuple):
@@ -519,6 +521,26 @@ class _OnecardAnchor(NamedTuple):
     date: str
 
 
+def _onecard_day(day: str, month: str, year: int) -> date | None:
+    """Return the date of a day token, a month abbreviation and a year.
+
+    Args:
+        day: The day token, such as "3".
+        month: The month abbreviation, such as "Dec".
+        year: The year.
+
+    Returns:
+        The date, or None when the parts are not a date.
+    """
+    month_number = MONTH_ABBREVS.get(month.upper())
+    if month_number is None:
+        return None
+    try:
+        return date(year, int(month_number), int(day))
+    except ValueError:
+        return None
+
+
 def _onecard_period(full_text: str) -> _OnecardPeriod | None:
     """Return the period of a OneCard statement.
 
@@ -531,17 +553,19 @@ def _onecard_period(full_text: str) -> _OnecardPeriod | None:
     match = _ONECARD_PERIOD_RE.search(full_text)
     if not match:
         return None
-    start_month = MONTH_ABBREVS.get(match.group(1).upper())
-    if start_month is None:
+    start_day, start_month, start_year, end_day, end_month, end_year = match.groups()
+    start = _onecard_day(start_day, start_month, int(start_year))
+    end = _onecard_day(end_day, end_month, int(end_year))
+    if start is None or end is None or start > end:
         return None
-    return _OnecardPeriod(int(start_month), int(match.group(2)), int(match.group(3)))
+    return _OnecardPeriod(start, end)
 
 
 def _onecard_date(day: str, month: str, period: _OnecardPeriod) -> str:
     """Return a OneCard row date as DD/MM/YYYY.
 
-    The row prints the day and month only. A month from the start month on
-    takes the start year. An earlier month is in the next year.
+    The row prints the day and month only. The year is the one that puts the
+    date nearest the statement period.
 
     Args:
         day: The day token, such as "3".
@@ -549,17 +573,22 @@ def _onecard_date(day: str, month: str, period: _OnecardPeriod) -> str:
         period: The statement period.
 
     Returns:
-        The date, or "" when the month is not a month.
+        The date, or "" when the day and month are not a date.
     """
-    month_number = MONTH_ABBREVS.get(month.upper())
-    if month_number is None:
+    candidates = [
+        found
+        for year in (period.start.year - 1, period.start.year, period.end.year)
+        if (found := _onecard_day(day, month, year))
+    ]
+    if not candidates:
         return ""
-    year = (
-        period.start_year
-        if int(month_number) >= period.start_month
-        else period.end_year
-    )
-    return parse_date(f"{int(day):02d}/{month_number}/{year}") or ""
+
+    def distance(found: date) -> timedelta:
+        if found < period.start:
+            return period.start - found
+        return max(found - period.end, timedelta(0))
+
+    return min(candidates, key=distance).strftime("%d/%m/%Y")
 
 
 def _onecard_columns(lines: list[list[dict[str, Any]]]) -> _OnecardColumns | None:
@@ -578,7 +607,9 @@ def _onecard_columns(lines: list[list[dict[str, Any]]]) -> _OnecardColumns | Non
             continue
         # "Transaction Type" and "Reward Points" start on the line above.
         for above in lines[max(0, index - 2) : index]:
-            found.update({str(w.get("text", "")): float(w["x0"]) for w in above})
+            for word in above:
+                if (text := str(word.get("text", ""))) in ("Transaction", "Reward"):
+                    found[text] = float(word["x0"])
         if "Transaction" in found and "Reward" in found:
             return _OnecardColumns(
                 header_index=index,
@@ -608,12 +639,12 @@ def _onecard_row(
     amount = points = None
     for line in group_words_into_lines(words):
         texts = [normalize_token(str(w.get("text", ""))) for w in line]
-        fee_line = texts[0].upper() in _ONECARD_FEE_START
+        fee_line = texts[0].upper() in _ONECARD_FEE_START and "=" in texts
         above = float(line[0]["doctop"]) < anchor.top - 3
         after_null = False
         for word, text in zip(line, texts, strict=True):
             x0 = float(word["x0"])
-            if text.lower() == "null":
+            if x0 >= columns.amount - 10 and text.lower() == "null":
                 after_null = True
             elif x0 >= columns.amount - 10:
                 # The amount after "null" is the foreign-currency amount.
@@ -739,7 +770,7 @@ def _onecard_summary_amount(words: list[dict[str, Any]], label: str) -> str | No
         The amount, or None when the label or its amount is missing.
     """
     parts = label.split()
-    for line in group_words_into_lines(words, y_tolerance=4.0):
+    for line in group_words_into_lines(words, y_tolerance=_ONECARD_SUMMARY_Y_TOLERANCE):
         texts = [str(w.get("text", "")) for w in line]
         for start in range(len(texts) - len(parts) + 1):
             if texts[start : start + len(parts)] != parts:
@@ -755,7 +786,8 @@ def _extract_onecard_summary(pages: list[dict[str, Any]]) -> StatementSummary:
     """Read the statement illustration of a OneCard app statement.
 
     The rows include their forex fees, so the purchases are the spends plus
-    the fees and charges.
+    the fees and charges. A new EMI and a payment with points reduce the due
+    like a repayment.
 
     Args:
         pages: The extracted statement pages.
@@ -779,6 +811,15 @@ def _extract_onecard_summary(pages: list[dict[str, Any]]) -> StatementSummary:
     if fees is None or repaid is None:
         return StatementSummary()
     purchases = format_amount(parse_amount(spends) + parse_amount(fees))
+    repaid = format_amount(
+        sum(
+            (
+                parse_amount(_onecard_summary_amount(words, label) or "0")
+                for label in ("New EMI", "Paid via points")
+            ),
+            parse_amount(repaid),
+        )
+    )
     return StatementSummary(
         summary_amount_candidates=[opening, repaid, purchases],
         previous_statement_dues=opening,
@@ -925,8 +966,8 @@ class BobParser(StatementParser):
             onecard_transactions, onecard_debug = _extract_onecard_transactions(
                 pages, full_text
             )
-            if onecard_transactions:
-                transactions, onecard = onecard_transactions, True
+            if onecard := onecard_debug["onecard_layout"]:
+                transactions = onecard_transactions
                 txn_debug = {**txn_debug, **onecard_debug}
         self._last_txn_debug = txn_debug
         self._last_transactions = transactions
@@ -960,7 +1001,13 @@ class BobParser(StatementParser):
         overall_reward_points = sum_points(debit_transactions)
 
         due_date = _extract_bob_due_date(full_text, pages)
-        statement_total_amount_due = _extract_bob_total_amount_due(full_text)
+        statement_total_amount_due = (
+            _onecard_summary_amount(
+                (pages[0].get("words") or []) if pages else [], "Total Amount Due"
+            )
+            if onecard
+            else _extract_bob_total_amount_due(full_text)
+        )
         summary_fields = (
             _extract_onecard_summary(pages)
             if onecard

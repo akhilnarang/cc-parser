@@ -108,6 +108,11 @@ HSBC summary handling:
 
 BOB counterparty handling:
 - `narration` keeps the raw line. `counterparty` removes the `UPI-` rail prefix and the trailing `356` country code, so it holds only the payee name.
-- A statement from the OneCard app ("BOBCARD One Credit Card Statement") has no BOB transaction table. The parser reads its rows from word positions. A row's amount includes its forex fee and GST. A `Repayments`, refund or cashback category marks a credit.
+
+BOB OneCard app layout:
+- A statement from the OneCard app ("BOBCARD One Credit Card Statement") has no BOB transaction table. The parser reads its rows from word positions. A row's amount includes its forex fee and GST.
+- A row prints a day and month only. The parser takes the year that puts the date nearest the statement period.
+- The total due and the summary come from page-1 word lines. A new EMI and a payment with points count as payments.
+- A `Repayments` category marks a credit. Only `Repayments` is confirmed on a real statement; the refund and cashback categories are a guess.
 
 Internal parser layout now splits summary helpers into `cc_parser/parsers/summary/` and refund pairing into `cc_parser/parsers/adjustment_pairing/`. Legacy import paths remain as compatibility shims for downstream code.
