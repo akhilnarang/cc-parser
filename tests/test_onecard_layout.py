@@ -1,4 +1,4 @@
-"""A BOBCARD One statement in the OneCard app layout parses its rows."""
+"""A OneCard app statement is detected and parses its rows."""
 
 from typing import Any
 
@@ -14,7 +14,8 @@ def _line(top: float, x0: float, text: str) -> list[dict[str, Any]]:
 
 
 def test_onecard_layout_reads_rows_fees_and_summary() -> None:
-    """Read a late-posted repayment, a forex spend and the summary.
+    """Detect the statement and read the name, a late-posted repayment, a
+    forex spend and the summary.
 
     The repayment is dated before the period, so it takes the year before.
     The spend prints its merchant above the date line and its fee lines and
@@ -24,7 +25,10 @@ def test_onecard_layout_reads_rows_fees_and_summary() -> None:
     title = "BOBCARD One Credit Card Statement (05 Jan 2099 - 04 Feb 2099)"
     words = [
         *_line(90, 80, title),
+        *_line(200, 42, "Full Name"),
         *_line(200, 250, "Opening Balance"),
+        *_line(212, 250, "(as on 05 Jan 2099)"),
+        *_line(215, 42, "Pat Holder"),
         *_line(196.2, 600, "50.00"),
         *_line(230, 250, "Spends"),
         *_line(226.2, 600, "1,000.00"),
@@ -65,8 +69,8 @@ def test_onecard_layout_reads_rows_fees_and_summary() -> None:
     )
     raw = {"file": "statement.pdf", "pages": [{"text": text, "words": words}]}
 
-    parsed = get_parser("onecard", raw).parse(raw)
-    assert parsed.bank == "onecard"
+    parsed = get_parser("auto", raw).parse(raw)
+    assert (parsed.bank, parsed.name) == ("onecard", "Pat Holder")
 
     debits = [
         (t.date, t.narration, t.amount, t.reward_points) for t in parsed.transactions

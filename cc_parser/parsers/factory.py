@@ -65,6 +65,9 @@ _HEADER_STOP_MARKERS = (
 # Ordered detection rules. Keep the order aligned with the comments below and
 # with AGENTS.md because mis-ordering can change parser selection.
 _BANK_DETECTION_RULES: tuple[DetectionRule, ...] = (
+    # OneCard titles name the partner bank ("BOBCARD One", a CSB or SBM card),
+    # so this rule runs before the bank rules.
+    DetectionRule("onecard", ("ONE CREDIT CARD STATEMENT",), ("ONECARD",)),
     DetectionRule("indusind", ("INDUSIND",)),
     DetectionRule("axis", ("AXIS BANK",), ("AXIS",)),
     DetectionRule("equitas", ("EQUITAS",)),
@@ -141,7 +144,7 @@ def detect_bank(raw_data: dict[str, Any]) -> str:
         raw_data: Raw extraction payload.
 
     Returns:
-        One of: `icici`, `hdfc`, `sbi`, `idfc`, `indusind`, `hsbc`, `axis`, `jupiter`, `slice`, `ssfb`, `bob`, `yesbank`, `equitas`, or `generic`.
+        One of: `icici`, `hdfc`, `sbi`, `idfc`, `indusind`, `hsbc`, `axis`, `jupiter`, `slice`, `ssfb`, `bob`, `onecard`, `yesbank`, `equitas`, or `generic`.
     """
     header = _extract_detection_header(raw_data)
     title = _extract_detection_title(raw_data)

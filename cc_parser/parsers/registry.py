@@ -2,7 +2,7 @@
 
 from cc_parser.parsers.axis import AxisParser
 from cc_parser.parsers.base import StatementParser
-from cc_parser.parsers.bob import BobParser, OnecardParser
+from cc_parser.parsers.bob import BobParser
 from cc_parser.parsers.equitas import EquitasParser
 from cc_parser.parsers.generic import GenericParser
 from cc_parser.parsers.hdfc import HdfcParser
@@ -11,6 +11,7 @@ from cc_parser.parsers.icici import IciciParser
 from cc_parser.parsers.idfc import IdfcParser
 from cc_parser.parsers.indusind import IndusindParser
 from cc_parser.parsers.jupiter import JupiterParser
+from cc_parser.parsers.onecard import OnecardParser
 from cc_parser.parsers.sbi import SbiParser
 from cc_parser.parsers.slice import SliceParser
 from cc_parser.parsers.ssfb import SsfbParser
