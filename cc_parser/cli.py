@@ -38,6 +38,7 @@ class BankOption(StrEnum):
     slice = "slice"
     ssfb = "ssfb"
     bob = "bob"
+    onecard = "onecard"
     yesbank = "yesbank"
     equitas = "equitas"
     generic = "generic"

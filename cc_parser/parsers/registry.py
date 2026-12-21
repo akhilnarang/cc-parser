@@ -11,6 +11,7 @@ from cc_parser.parsers.icici import IciciParser
 from cc_parser.parsers.idfc import IdfcParser
 from cc_parser.parsers.indusind import IndusindParser
 from cc_parser.parsers.jupiter import JupiterParser
+from cc_parser.parsers.onecard import OnecardParser
 from cc_parser.parsers.sbi import SbiParser
 from cc_parser.parsers.slice import SliceParser
 from cc_parser.parsers.ssfb import SsfbParser
@@ -28,6 +29,7 @@ PARSER_REGISTRY: dict[str, type[StatementParser]] = {
     "slice": SliceParser,
     "ssfb": SsfbParser,
     "bob": BobParser,
+    "onecard": OnecardParser,
     "yesbank": YesbankParser,
     "equitas": EquitasParser,
     "generic": GenericParser,

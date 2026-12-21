@@ -72,7 +72,7 @@ Parser selection (default: `auto`):
 uv run cc-parser /path/to/statement.pdf --bank hdfc
 ```
 
-Supported banks: `icici`, `hdfc`, `sbi`, `idfc`, `indusind`, `hsbc`, `axis`, `jupiter`, `slice`, `ssfb`, `bob`, `yesbank`, `equitas`, `generic`.
+Supported banks: `icici`, `hdfc`, `sbi`, `idfc`, `indusind`, `hsbc`, `axis`, `jupiter`, `slice`, `ssfb`, `bob`, `onecard`, `yesbank`, `equitas`, `generic`.
 
 Extra debug bundle (local troubleshooting only; redact before sharing):
 
@@ -109,8 +109,9 @@ HSBC summary handling:
 BOB counterparty handling:
 - `narration` keeps the raw line. `counterparty` removes the `UPI-` rail prefix and the trailing `356` country code, so it holds only the payee name.
 
-BOB OneCard app layout:
-- A statement from the OneCard app ("BOBCARD One Credit Card Statement") has no BOB transaction table. The parser reads its rows from word positions. A row's amount includes its forex fee and GST.
+OneCard app layout (`onecard`):
+- OneCard issues cards with several partner banks. The OneCard app serves one statement layout for all of them, titled "<issuer> One Credit Card Statement (<period>)", such as "BOBCARD One". Auto-detection picks `onecard` from that title before any bank rule. Only a BOBCARD One statement has been checked.
+- The statement has no transaction table. The parser reads its rows from word positions. A row's amount includes its forex fee and GST.
 - A row prints a day and month only. The parser takes the year that puts the date nearest the statement period.
 - The total due and the summary come from page-1 word lines. A new EMI and a payment with points count as payments.
 - A `Repayments` category marks a credit. Only `Repayments` is confirmed on a real statement; the refund and cashback categories are a guess.
