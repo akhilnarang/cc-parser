@@ -446,12 +446,14 @@ def _onecard_name(words: list[dict[str, Any]]) -> str | None:
     Returns:
         The name, or None when the label is missing.
     """
-    lines = group_words_into_lines(words)
+    lines = group_words_into_lines(words, y_tolerance=_ONECARD_SUMMARY_Y_TOLERANCE)
     for index, line in enumerate(lines):
         texts = [str(w.get("text", "")) for w in line]
-        if texts[:2] != ["Full", "Name"]:
+        if texts[:2] != ["Full", "Name"] or len(line) < 3:
             continue
-        right = min((float(w["x0"]) for w in line[2:]), default=float("inf"))
+        # The next column starts at "Opening Balance". Without it the name
+        # column has no right edge, so a right-column label could pass as one.
+        right = min(float(w["x0"]) for w in line[2:])
         for below in lines[index + 1 : index + 4]:
             name = [str(w.get("text", "")) for w in below if float(w["x0"]) < right]
             if (

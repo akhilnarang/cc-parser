@@ -13,6 +13,7 @@ before SBI.
 user-facing bank ordering now come from `registry.py`.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,16 +33,18 @@ class DetectionRule:
         header_tokens: Tokens searched in the first-page header region.
         file_tokens: Optional filename-only tokens. Defaults to `header_tokens`.
         title_tokens: Optional PDF `/Title` tokens. Defaults to `header_tokens`.
+        whole_words: Match header and title tokens only as whole words.
     """
 
     bank: str
     header_tokens: tuple[str, ...]
     file_tokens: tuple[str, ...] | None = None
     title_tokens: tuple[str, ...] | None = None
+    whole_words: bool = False
 
     def header_matches(self, header: str) -> bool:
         """Return True when the header region matches this rule."""
-        return _contains_any(header, self.header_tokens)
+        return _contains_any(header, self.header_tokens, self.whole_words)
 
     def file_matches(self, file_name: str) -> bool:
         """Return True when the filename matches this rule."""
@@ -49,7 +52,9 @@ class DetectionRule:
 
     def title_matches(self, title: str) -> bool:
         """Return True when the PDF document title matches this rule."""
-        return _contains_any(title, self.title_tokens or self.header_tokens)
+        return _contains_any(
+            title, self.title_tokens or self.header_tokens, self.whole_words
+        )
 
 
 _HEADER_STOP_MARKERS = (
@@ -67,7 +72,10 @@ _HEADER_STOP_MARKERS = (
 _BANK_DETECTION_RULES: tuple[DetectionRule, ...] = (
     # OneCard titles name the partner bank ("BOBCARD One", a CSB or SBM card),
     # so this rule runs before the bank rules.
-    DetectionRule("onecard", ("ONE CREDIT CARD STATEMENT",), ("ONECARD",)),
+    # Whole words, so "MILESTONE CREDIT CARD STATEMENT" does not match.
+    DetectionRule(
+        "onecard", ("ONE CREDIT CARD STATEMENT",), ("ONECARD",), whole_words=True
+    ),
     DetectionRule("indusind", ("INDUSIND",)),
     DetectionRule("axis", ("AXIS BANK",), ("AXIS",)),
     DetectionRule("equitas", ("EQUITAS",)),
@@ -132,8 +140,23 @@ def _extract_detection_title(raw_data: dict[str, Any]) -> str:
     return str(pypdf_metadata.get("/Title", "") or "").upper()
 
 
-def _contains_any(value: str, candidates: tuple[str, ...]) -> bool:
-    """Return True when any candidate substring appears in the value."""
+def _contains_any(
+    value: str, candidates: tuple[str, ...], whole_words: bool = False
+) -> bool:
+    """Return True when any candidate appears in the value.
+
+    Args:
+        value: The text to search.
+        candidates: The tokens to find.
+        whole_words: Match a token only between word boundaries.
+
+    Returns:
+        True when a token is found.
+    """
+    if whole_words:
+        return any(
+            re.search(rf"\b{re.escape(candidate)}\b", value) for candidate in candidates
+        )
     return any(candidate in value for candidate in candidates)
 
 
