@@ -22,8 +22,9 @@ def test_list_banks_returns_all_options():
     assert "icici" in banks
     assert "generic" in banks
     assert "bob" in banks
+    assert "onecard" in banks
     assert "equitas" in banks
-    assert len(banks) == 15
+    assert len(banks) == 16
 
 
 # ---------------------------------------------------------------------------

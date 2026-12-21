@@ -1070,3 +1070,14 @@ class BobParser(StatementParser):
             ),
             "txn_debug": txn_debug,
         }
+
+
+class OnecardParser(BobParser):
+    """Parser entrypoint for OneCard statements.
+
+    OneCard sells the BOBCARD One card and serves its statement in the
+    OneCard app. The BOB parser reads that statement. Only the bank slug
+    differs, so a OneCard account keeps its own bank.
+    """
+
+    bank = "onecard"

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from cc_parser.parsers.bob import BobParser
+from cc_parser.parsers.factory import get_parser
 
 
 def _line(top: float, x0: float, text: str) -> list[dict[str, Any]]:
@@ -65,7 +65,8 @@ def test_onecard_layout_reads_rows_fees_and_summary() -> None:
     )
     raw = {"file": "statement.pdf", "pages": [{"text": text, "words": words}]}
 
-    parsed = BobParser().parse(raw)
+    parsed = get_parser("onecard", raw).parse(raw)
+    assert parsed.bank == "onecard"
 
     debits = [
         (t.date, t.narration, t.amount, t.reward_points) for t in parsed.transactions
