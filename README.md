@@ -109,6 +109,9 @@ HSBC summary handling:
 BOB counterparty handling:
 - `narration` keeps the raw line. `counterparty` removes the `UPI-` rail prefix and the trailing `356` country code, so it holds only the payee name.
 
+IDFC foreign spends:
+- `narration` ends with the foreign amount that the FX Transactions column prints, such as `USD 12.00`. `counterparty` holds only the merchant.
+
 OneCard app layout (`onecard`):
 - OneCard issues cards with several partner banks. The OneCard app serves one statement layout for all of them, titled "<issuer> One Credit Card Statement (<period>)", such as "BOBCARD One". Auto-detection picks `onecard` from that title before any bank rule. Only a BOBCARD One statement has been checked.
 - The statement has no transaction table. The parser reads its rows from word positions. A row's amount includes its forex fee and GST.
