@@ -64,6 +64,13 @@ IDFC_NON_MEMBER_HEADERS = {
     "CREDIT CARD STATEMENT",
 }
 
+# The largest distance in points between a date line and a line of its own
+# details cell. The next row starts further away.
+_WRAP_DISTANCE = 12.0
+
+# The FX Transactions column, such as ``USD 12.00``.
+_FOREIGN_AMOUNT = re.compile(r"[A-Z]{3} \d[\d,]*\.\d{2}")
+
 
 def _strip_rupee_prefix(token: str) -> str:
     """Strip IDFC's ``r`` currency prefix from a token."""
@@ -310,6 +317,46 @@ def _extract_idfc_total_amount_due(
     return None
 
 
+def _details_cell(
+    lines: list[list[dict[str, Any]]],
+    line_index: int,
+    date_x0: float,
+    inline: list[str],
+) -> list[str]:
+    """Read one row's details cell, with its wrapped lines.
+
+    IDFC centres a wrapped cell on the date line, so its lines sit above and
+    below that line. They start to the right of the date.
+
+    Args:
+        lines: The visual lines of the page.
+        line_index: The index of the row's date line.
+        date_x0: The left edge of the last date token.
+        inline: The details tokens on the date line.
+
+    Returns:
+        The tokens of the cell in reading order, without separators and
+        table marks.
+    """
+    row_y = float(lines[line_index][0]["doctop"])
+    above: list[str] = []
+    below: list[str] = []
+    for line in lines:
+        offset = float(line[0]["doctop"]) - row_y
+        if abs(offset) <= _WRAP_DISTANCE and float(line[0]["x0"]) > date_x0:
+            tokens = [normalize_token(str(word.get("text", ""))) for word in line]
+            (above if offset < 0 else below).extend(tokens)
+    return [
+        t
+        for t in [*above, *inline, *below]
+        if t
+        and t not in SEPARATOR_TOKENS
+        and t not in {"+", "l", "I"}
+        and t.upper() not in {"DR", "CR"}
+        and not re.fullmatch(r"<\d+/\d+>", t)
+    ]
+
+
 def _extract_idfc_transactions(
     pages: list[dict[str, Any]],
 ) -> tuple[list[Transaction], dict[str, Any]]:
@@ -412,22 +459,25 @@ def _extract_idfc_transactions(
             while cursor < len(tokens) and tokens[cursor] in SEPARATOR_TOKENS:
                 cursor += 1
 
-            # "Convert" marks the start of the EMI Eligibility / Forex
-            # columns — everything from it onward is not narration.
-            narration_end = amount_idx
-            for ni in range(cursor, amount_idx):
+            foreign = tokens[max(cursor, amount_idx - 2) : amount_idx]
+            if not _FOREIGN_AMOUNT.fullmatch(" ".join(foreign)):
+                foreign = []
+
+            # "Convert" marks the start of the EMI Eligibility column.
+            # Everything from it onward is not part of the details.
+            narration_end = amount_idx - len(foreign)
+            for ni in range(cursor, narration_end):
                 if tokens[ni].upper() == "CONVERT":
                     narration_end = ni
                     break
 
-            narration_tokens = [
-                t
-                for t in tokens[cursor:narration_end]
-                if t
-                and t not in SEPARATOR_TOKENS
-                and t not in {"+", "l", "I"}
-                and t.upper() not in {"DR", "CR"}
-            ]
+            details = _details_cell(
+                lines,
+                line_index,
+                float(line_words[date_tokens_consumed - 1]["x0"]),
+                tokens[cursor:narration_end],
+            )
+            narration_tokens = [*details, *foreign]
 
             narration = clean_space(" ".join(narration_tokens))
 
@@ -493,6 +543,7 @@ def _extract_idfc_transactions(
                     person=current_member,
                     transaction_type="credit" if is_credit else "debit",
                     credit_reasons=credit_reason,
+                    counterparty=(" ".join(details) or None) if foreign else None,
                 )
             )
 

@@ -111,6 +111,13 @@ prints each reward value with a sign on its own line. A row with no reward
 line has no reward points. The older HDFC layout (`15/06/2025 13:45:00`)
 prints unsigned reward values, so it keeps the default rule.
 
+### Wrapped Details Cells
+
+IDFC centres a wrapped details cell on the date line. A two-line cell has one
+line above the date line and one below it, and the date line itself has no
+merchant. The parser takes a line that starts right of the date and is at most
+12 points away. A line of the next row starts further away.
+
 ## Add-on Handling
 
 - Card switches are detected from masked card rows in statement tables.
